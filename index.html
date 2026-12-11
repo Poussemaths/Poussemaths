@@ -11924,6 +11924,7 @@ function genererPDF() {
 
 let cmConfig = { niveau: null, themes: [], chrono: 5, nb: 10, mode: 'projection', revelation: 'immediat' };
 let cmQuestions = [];
+let cmDejaVues = new Set();
 let cmIndex = 0;
 let cmTimer = null;
 let cmReponseVisible = false;
@@ -14373,25 +14374,34 @@ function genererQuestionCM() {
   return { theme: nom, ...CM_THEMES[nom].gen() };
 }
 
-async function lancerCalcMental() {
-  if(!cmConfig.themes.length) { alert('Choisis au moins un thème d\'abord'); return; }
-  // Anti-repetition (30/10/2026) : certains automatismes tirent dans une
-  // petite liste fixe de valeurs (ex. "Valeurs remarquables (ln/exp)" n'a que
-  // 4 questions possibles) -- un tirage aleatoire independant pour chaque
-  // question de la serie pouvait alors redonner la meme question plusieurs
-  // fois (vu par Jamal : "e^0 = ?" 4 fois sur 10). On regenere tant que la
-  // question (texte exact) a deja ete tiree dans cette serie, avec un plafond
-  // de tentatives pour ne jamais boucler indefiniment si le total de
-  // questions demandees depasse ce que les themes choisis peuvent produire.
-  cmQuestions = [];
-  const dejaVues = new Set();
-  for(let i = 0; i < cmConfig.nb; i++) {
+// Genere la question d'indice `index` si elle n'existe pas encore (jamais a
+// l'avance) -- securite (11/12/2026) : un eleve ouvrant la console du
+// navigateur pendant un entrainement solo pouvait lire `cmQuestions` et y
+// trouver TOUTES les reponses de la serie, generees d'un coup des le
+// lancement. Desormais une seule question existe en memoire a la fois (plus
+// l'historique de celles deja vues), jamais les suivantes.
+function assurerQuestionCM(index) {
+  while(cmQuestions.length <= index && cmQuestions.length < cmConfig.nb) {
+    // Anti-repetition (30/10/2026) : certains automatismes tirent dans une
+    // petite liste fixe de valeurs (ex. "Valeurs remarquables (ln/exp)" n'a
+    // que 4 questions possibles) -- un tirage aleatoire independant pour
+    // chaque question de la serie pouvait alors redonner la meme question
+    // plusieurs fois (vu par Jamal : "e^0 = ?" 4 fois sur 10). On regenere
+    // tant que la question (texte exact) a deja ete tiree dans cette serie,
+    // avec un plafond de tentatives pour ne jamais boucler indefiniment.
     let q, tentatives = 0;
-    do { q = genererQuestionCM(); tentatives++; } while(dejaVues.has(q.q) && tentatives < 40);
-    dejaVues.add(q.q);
+    do { q = genererQuestionCM(); tentatives++; } while(cmDejaVues.has(q.q) && tentatives < 40);
+    cmDejaVues.add(q.q);
     cmQuestions.push(q);
   }
+}
+
+async function lancerCalcMental() {
+  if(!cmConfig.themes.length) { alert('Choisis au moins un thème d\'abord'); return; }
+  cmQuestions = [];
+  cmDejaVues = new Set();
   cmIndex = 0;
+  assurerQuestionCM(0);
   cmReponseVisible = false;
   cmDashboard = {};
 
@@ -14463,10 +14473,11 @@ async function diffuserEtatCM(statut) {
 }
 
 function afficherQuestionCM() {
-  if(cmIndex >= cmQuestions.length) {
+  if(cmIndex >= cmConfig.nb) {
     fermerProjection();
     return;
   }
+  assurerQuestionCM(cmIndex);
 
   const proj = document.getElementById('cm-projection');
   proj.style.display = 'flex';
@@ -14477,7 +14488,7 @@ function afficherQuestionCM() {
     : 'Clic ou espace → question suivante · Entrée → afficher la réponse';
 
   const q = cmQuestions[cmIndex];
-  document.getElementById('cm-num-question').textContent = `Question ${cmIndex+1} / ${cmQuestions.length} — ${q.theme}`;
+  document.getElementById('cm-num-question').textContent = `Question ${cmIndex+1} / ${cmConfig.nb} — ${q.theme}`;
   const elEnonceProj = document.getElementById('cm-enonce-proj');
   elEnonceProj.textContent = cmFormatterQuestion(q.q).texte;
   renderMathSafe(elEnonceProj);
@@ -14519,7 +14530,7 @@ function cmProchaine() {
   // bout, comme demandé par Jamal (usage mathsmentales.net/annalesmaths.net).
   if(cmConfig.revelation === 'fin') {
     cmIndex++;
-    if(cmIndex >= cmQuestions.length) afficherCorrectionFinaleCM();
+    if(cmIndex >= cmConfig.nb) afficherCorrectionFinaleCM();
     else afficherQuestionCM();
     return;
   }
