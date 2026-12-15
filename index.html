@@ -16783,22 +16783,35 @@ function setDiff(d, btn) {
   btn.classList.add('active-diff');
 }
 
-function lancerParcours() {
+// Genere la question d'indice `index` si elle n'existe pas encore (jamais a
+// l'avance) -- securite (15/12/2026) : comme pour le Calcul mental
+// (cf. assurerQuestionCM), `lancerParcours()` generait auparavant les
+// `nb` questions ET leurs reponses d'un coup dans `parcoursQuestions`,
+// une variable globale lisible en tapant juste son nom dans la console du
+// navigateur. Un eleve en "Entrainement libre" solo pouvait donc voir la
+// reponse de toute la serie avant la question 1. Desormais une seule
+// question existe en memoire a la fois.
+function assurerParcoursQuestion(index) {
   const gen = GENERATEURS[parcoursConfig.theme];
   if(!gen) return;
-
-  parcoursQuestions = [];
-  for(let i=0; i<parcoursConfig.nb; i++) {
+  while(parcoursQuestions.length <= index && parcoursQuestions.length < parcoursTotal) {
     const diff = parcoursConfig.diff === 'mixte'
       ? ['facile','moyen','difficile'][rand(0,2)]
       : parcoursConfig.diff;
     parcoursQuestions.push(gen.generer(diff));
   }
+}
 
+function lancerParcours() {
+  const gen = GENERATEURS[parcoursConfig.theme];
+  if(!gen) return;
+
+  parcoursQuestions = [];
   parcoursIndex = 0;
   parcoursScore = 0;
   parcoursTotal = parcoursConfig.nb;
   parcoursRepondu = false;
+  assurerParcoursQuestion(0);
 
   // Ouvrir modal
   const overlay = document.getElementById('parcours-solo-overlay');
@@ -16809,6 +16822,7 @@ function lancerParcours() {
 }
 
 function renderParcoursQuestion() {
+  assurerParcoursQuestion(parcoursIndex);
   const q = parcoursQuestions[parcoursIndex];
   const pct = (parcoursIndex / parcoursTotal * 100).toFixed(0);
 
